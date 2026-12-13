@@ -233,18 +233,22 @@ mdd:
       model: C
       registry: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1_nofts/model_registry.json"
       artifacts_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1_nofts"
+      oot_predictions: "mis_automation.datascience_pbg.acard_oot_predictions_v101_nofts"   # E13 OOT scores of this registry
+      feature_log: "mis_automation.datascience_pbg.acard_feature_log_v101_nofts"
     - key: fts_c
       label: "Model C with FTS (v1.0.1)"
       model: C
       registry: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1/model_registry.json"
       artifacts_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1/"
+      oot_predictions: "mis_automation.datascience_pbg.acard_oot_predictions"              # E13 OOT scores of this registry
+      feature_log: "mis_automation.datascience_pbg.acard_feature_log"
       override:
         model: C
         approved_by: "zheng, Abhinav"
         role: "Risk Analyst, Policy & Model Risk"
         date: "2026-11-25"
         reason: "More net bads avoid"
-  doc_output_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1_nofts"   # where MDD files are written
+  doc_output_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1"   # where MDD files are written
   output_folder: reports/mdd                    # under doc_output_root
 
 monitoring:                         # Chapter 14 defaults
