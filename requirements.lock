@@ -1,0 +1,33 @@
+# Model C (monotone LightGBM) - training and inference requirements
+# Training source: src/s04_train (E11) and src/common.py.
+# Inference source: src/acard_scoring.py (load_bundle / score), src/benchmark_utils.py (load_registry) and the
+# s10_reason_codes (E18) install cell.
+# Versions marked [recorded] come from models/model_spec.json -> "versions" (identical across the
+# v1.0.1, v1.0.1_nofts and variant_nofts training runs). Versions marked [cluster] come from the base
+# environment of cluster 0119-135546-vezx7a99 (Python 3.11.11), or from the pins in the s04_train install cell.
+
+# Core: fit and score Model C
+lightgbm==4.7.0              # [recorded] lgb.Dataset / lgb.train / Booster (deterministic, monotone_constraints)
+numpy==1.26.4                # [recorded] install cell pins numpy<2
+pandas==3.0.6                # [recorded] raw matrix via common.prepare_raw
+scikit-learn==1.9.1          # [recorded] roc_auc_score; R-/T-fold splitters in common.py
+scipy>=1.12,<1.14            # [cluster] install-cell pin; exact version not recorded
+
+# Inputs: monotone constraint vector and config
+optbinning==0.21.0           # [recorded] unpickling L1 OptimalBinning objects for common.monotone_vector / binning_trend;
+                             #   at inference bu.load_registry always unpickles models/A/binning_process.pkl
+pyyaml==6.0                  # [cluster] common.load_config (config/config.yaml)
+
+# Outputs: OOF parquet, report workbook, MLflow run
+pyarrow==14.0.1              # [cluster] install-cell pin; oof_predictions.parquet
+openpyxl==3.1.5              # [cluster] reports/04_training.xlsx
+mlflow-skinny==2.11.4        # [cluster] MLflow run logging
+
+# Inference: scoring and reason codes (acard_scoring.load_bundle / score)
+# Model C scoring itself reuses lightgbm (Booster from models/C/lgbm.txt), numpy, pandas, scipy (benchmark_utils)
+# and pyyaml from the sections above; Platt calibration and pd_to_score are in common.py (numpy only).
+shap==0.46.0                 # [s10 install cell] shap.TreeExplainer on the Model C booster -> reason codes (spec 13.2.2)
+numba==0.60.0                # [s10 install cell] shap dependency; pinned, otherwise pip picks a numba that does not build on Python 3.11
+llvmlite==0.43.0             # [s10 install cell] numba dependency, pinned with it
+interpret-core==0.7.8        # [recorded] only because load_bundle's default models=("A","B","C") unpickles models/B/ebm.pkl;
+                             #   not needed if called with models=("C",)
