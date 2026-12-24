@@ -1,35 +1,35 @@
-project: acard_thinfile
+project: acard_thick_file
 version: "1.0"
 random_seed: 42
 
 databricks:           
   catalog: "mis_automation"
   schema: "datascience_pbg"
-  volume: pbg_cc_ascore
-  artifacts_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1_nofts"    # /Volumes/<catalog>/<schema>/
+  volume: pbg_cc_ascore_thick_file
+  artifacts_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore_thick_file/output/v1_nofts"    # /Volumes/<catalog>/<schema>/
   mlflow_experiment: "/Users/zheng.zhu@rakbank.ae/acard_scorecard"
 
 columns:
   id: CRNNO
   customer: CIF
-  date: APPRECDDATE
-  decision_time: APPROVEDATE   # approval date: feature cut-off AND start of the 12-month window (TBC-05)
+  date: APPRECDDATE            # application date: the ONLY basis for splitting windows (DEV / OOT / FWD / STRESS, oot_report_splits)
+  decision_time: APPROVEDATE   # approval date: feature cut-off, start of the 12-month performance window and the maturity check (TBC-05); never used to split windows
   open_date: null              # optional, informational only
   status: sample_status        # GOOD / BAD / INDETERMINATE / IMMATURE / EXCLUDED / EXCLUDED_PERF
   target: target               # see target_codes
-  segments: [segment_thin_file, segment_income_band, segment_nationality_group]
+  segments: [segment_thick_file, segment_income_band, segment_nationality_group]
 
 column_roles:                  # Section 2.5; list ONLY non-feature columns (actual source names)
-  key: [ACTIVE_REPORTING,APPRECDDATE,APPROVEDATE,CARD_BUSINESS_SEGMENT,CIF,CLASSCODE,CREDITCARDNO,CRNNO,CURRENT_STATUS,CUSTOMER_SEGMENT,DATE_OF_BIRTH,DELINQUENCYBUCKET,EMID_REFERENCENUMBER,FTS_Ref_No,F_SEGMENT_NEW,GENERALSTAT,PRIMARYCARD,REFERENCE_NUMBER,RULING_FAMILY_FLAG,Reference_Number,SEGMENT_POLICY,VIP,aecb_file_type,aecb_file_type_new,aecb_file_type_revised]
-  performance: [target]        # add delinquency-bucket and early-delinquency columns
-  watch: [AGE, SEX, NATIONALITY]                    # e.g. NATIONALITY, GENDER (never model features, TBC-08)
-  feature_override: [AGE]         # features without a source prefix, e.g. the age column (age IS a feature)
+  key: [ACTIVE_REPORTING,APPRECDDATE,APPROVEDATE,CARD_BUSINESS_SEGMENT,CIF,CLASSCODE,CREDITCARDNO,CRNNO,CURRENT_STATUS,CUSTOMER_SEGMENT,DATE_OF_BIRTH,EMID_REFERENCENUMBER,FTS_Ref_No,F_SEGMENT_NEW,GENERALSTAT,PRIMARYCARD,REFERENCE_NUMBER,RULING_FAMILY_FLAG,Reference_Number,SEGMENT_POLICY,VIP,aecb_file_type,aecb_file_type_new,aecb_file_type_revised]
+  performance: [target, DELINQUENCYBUCKET]   # outcome columns (target basis); never features. Add any other early-delinquency columns here
+  watch: [AGE, SEX, NATIONALITY]  # monitored for fairness (TBC-08); SEX and NATIONALITY are never model features. AGE is also a watch variable, but it is a feature via feature_override
+  feature_override: [AGE]         # model features without a source prefix; a column here AND in watch gets role FEATURE and is still reported as a watch variable (AGE)
   feature_prefixes: [aecb_, fts_,]
   # columns used in population_filters are automatically role FLAG; anything unmatched is UNASSIGNED and stops Step 1
 
 data:
-  raw_snapshot_table: "mis_automation.ds_exploration.acard_cc_data"
-  extraction_date: "2022-07-01"   # date the snapshot was extracted (TBC-05)
+  raw_snapshot_table: "mis_automation.ds_exploration.acard_cc_thick_file_data"
+  extraction_date: "2026-09"   # date the snapshot was extracted (TBC-05)
 
 expected_counts:               # Section 1.2; Step 1 MUST reproduce exactly (GOOD + BAD only)
   ALL:       {records: 15198, bads: 1403}
@@ -39,12 +39,12 @@ expected_counts:               # Section 1.2; Step 1 MUST reproduce exactly (GOO
   OOT:       {records: 4509,  bads: 394}   # 2026-10-28 (owner): was 4382/383; +145 (12 Bads) APPRECDDATE in OOT, APPROVEDATE >= 2025-07-01, added by FWD/STRESS append [E13-oot-count]
 
 file_type:                     # Appendix G; TBC-16 (column names). Evaluated as at APPROVEDATE
-  source_column: aecb_file_type_revised          # set if the source already has a file-type column (values THICK / NO_FILE / THIN)
-  inputs:                      # otherwise: actual source names of thefile three bureau inputs
+  source_column: aecb_file_type_revised          # revised AECB classification (feature store file_type_revised); values after trim + UPPER: THICK FILE / THIN FILE / NO FILE
+  inputs:                      # used only if source_column is null: actual source names of the three bureau inputs
     oldest_contract_age_months: null
     oldest_active_contract_age_months: null          # null value = no active facility
     closed_last_6m_with_contract_age_ge_12m: null    # Y / N
-  keep: "THIN FILE"
+  keep: "THICK FILE"
 
 population_filters:            # Section 2.3, confirmed 2026-10-13 (agreed by Risk Analysis). Values compared after str -> trim -> UPPER; "" = null
   application_time:            # -> EXCLUDED: removed from training AND PSI
@@ -58,7 +58,7 @@ population_filters:            # Section 2.3, confirmed 2026-10-13 (agreed by Ri
     include:                   # keep only records meeting ALL of these
       - {name: CARDS_ONLY,          column: CARD_BUSINESS_SEGMENT, op: eq, value: "CARDS"}
       - {name: SALARIED_ONLY,       column: CUSTOMER_SEGMENT,      op: eq, value: "SALARIED"}
-      - {name: THIN_FILE_ONLY,      column: aecb_file_type_revised,             op: eq, value: "THIN FILE"}     # FILE_TYPE derived in Step 1 (Appendix G)
+      - {name: THICK_FILE_ONLY,     column: aecb_file_type_revised,             op: eq, value: "THICK FILE"}     # FILE_TYPE read from file_type.source_column (not derived); must equal file_type.keep
   performance_related:         # -> EXCLUDED_PERF: removed from training/IV/WoE/OOT, KEPT in PSI
     exclude:
       - {name: FRAUD_STATUS,        column: GENERALSTAT,        op: in, value: ["FRUD"]}
@@ -85,12 +85,13 @@ target_definition:             # TBC-04 / TBC-05
   indeterminate_buckets: [1, 3]   # buckets 1-3 (1-89 DPD) = INDETERMINATE
 
 feature_scope: {exclude_prefixes: ["fts_"]}      # update for nofts
-tables: {master: acard_master, feature_log: acard_feature_log_v101_nofts, oot_predictions:    acard_oot_predictions_v101_nofts, fwd_predictions: acard_fwd_predictions_v101_nofts, stress_predictions: acard_stress_predictions_v101_nofts}   # update for nofts master shared read-only; separate feature log
-main_tables: {master: acard_master, feature_log: acard_feature_log_v101}
-main_artifacts_root: "Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1"    # /Volumes/<catalog>/<schema>/acard_artifacts
-shared_inputs: {folds_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1/folds"}  # update for nofts
+# Table naming: acard_<name>_thick_file[_v1 | _v1_nofts] so thick-file outputs never overwrite the thin-file tables (acard_<name>, acard_<name>_v101_nofts)
+tables: {master: acard_master_thick_file, feature_log: acard_feature_log_thick_file_v1_nofts, oot_predictions: acard_oot_predictions_thick_file_v1_nofts, fwd_predictions: acard_fwd_predictions_thick_file_v1_nofts, stress_predictions: acard_stress_predictions_thick_file_v1_nofts}   # nofts run: master shared read-only; separate feature log
+main_tables: {master: acard_master_thick_file, feature_log: acard_feature_log_thick_file_v1}
+main_artifacts_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore_thick_file/output/v1"    # /Volumes/<catalog>/<schema>/acard_artifacts
+shared_inputs: {folds_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore_thick_file/output/v1/folds"}  # update for nofts
   
-windows:                       # [start, end)
+windows:                       # [start, end), split by columns.date (APPRECDDATE). APPROVEDATE is used only for the 12-month performance window and maturity
   DEV:    ["2022-07-01", "2025-01-01"]
   OOT:    ["2025-01-01", "2025-07-01"]
   FWD:    ["2025-07-01", "2026-03-01"]
@@ -154,13 +155,17 @@ strategy_overlay:
   combine_rule: {gini_lift_lower: 0.02}   # used only when method = logit_combine
 
 variant_comparison:                       # copied into the variant registry at E12; must not change after the lock
-  main_registry: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1/model_registry.json"
+  main_registry: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore_thick_file/output/v1/model_registry.json"
   metric: gini
   acceptable_if: {delta_gini_main_minus_variant_upper_ci_max: 0.03}   # placeholder: variant at most 3 Gini points worse
   segments: [has_fts_data]                # report the comparison separately for applicants with and without FTS data
   cutoff_for_swap: null                   # null = strategy.proposed_cutoff; else a score
 
-calibration: {method: platt, fit_on: dev_oof, central_tendency: "2024-07..2025-06"}  # TBC-11
+calibration: {method: platt, fit_on: dev_oof, central_tendency: "2024-07..2025-01"}  # TBC-11
+# central_tendency is NOT used by the DEV calibration (Platt fitted on dev_oof only) and does not affect OOT validation.
+# Spec 9.2: it is the target long-run bad rate for an intercept-only adjustment of the PRODUCTION model, applied after
+# the Chapter 10 full-data refit (E16), i.e. after the model lock and OOT evaluation. Including OOT months (2025-01..06)
+# is intended (spec default, TBC-11; final value set by Risk Management). Intercept-only: AUC, KS and reason codes unchanged.
 scaling: {base_score: 600, base_odds: 20, odds_type: good_to_bad, pdo: 20,
           score_min: 300, score_max: 900}                                       # TBC-10
 retrain: {score_spearman_min: 0.95, decile_agreement_min: 0.90, auc_tolerance: 0.01,
@@ -188,7 +193,7 @@ early_delinquency:                  # Chapter 11 / 14 (report only); actual sour
 
 reject_inference:
   table: "mis_automation.datascience_pbg.acard_master_ri"
-  prefiltered: "Thin file and internal score declined applied when the table was built (2026-11-11)"
+  prefiltered: "Thick file and internal score declined applied when the table was built"
   reason_column: dectec_all_reason_descriptions
   reason_delimiter: "|"                  # confirm from step 1
   reason_match: exact                    # exact = whole reason text after trim/UPPER; contains = keyword match
@@ -245,18 +250,17 @@ cutoff_analysis:
     - {name: AECB_SCORE, column: aecb_AECB_Score, higher_is_lower_risk: true, role: reference_only}
   compare_with_fts:                     # optional: same analysis against the FTS models, read-only
     enabled: true
-    registry: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1/model_registry.json"
+    registry: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore_thick_file/output/v1/model_registry.json"
     models: [A, C]
   output_folder: reports/cutoff
 
 registry:
-  version: "1.0.1-nofts"
+  version: "1.0-nofts"
   register_in_uc: false             # true = register A/B/C in Unity Catalog with alias "locked"
 
 mdd:
-  title: "Thin-File Credit Card Application Scorecard (A Card) – Model Development Document"
-  doc_version: "0.2 (draft)"
-  template: "docs/templates/<template name>.docx"
+  title: "Thick-File Credit Card Application Scorecard (A Card) – Model Development Document"
+  doc_version: "1.0 (draft)"
   spec: ".assistant/skills/acard-scorecard/references/spec.md"     # adjust to the actual workspace path
   human_inputs: "docs/mdd_inputs.md"
   sections_folder: "docs/mdd/sections"
@@ -264,22 +268,22 @@ mdd:
   template: "docs/templates/mdd_template_clean.docx"     # generated in Step 2a; replaces the blank template
   models:                                       # both documented equally, in this order
     - key: nofts_c
-      label: "Model C without FTS (v1.0.1-nofts)"
+      label: "Model C without FTS (v1.0-nofts)"
       model: C
-      registry: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1_nofts/model_registry.json"
-      artifacts_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1_nofts"
+      registry: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore_thick_file/output/v1_nofts/model_registry.json"
+      artifacts_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore_thick_file/output/v1_nofts"
     - key: fts_c
-      label: "Model C with FTS (v1.0.1)"
+      label: "Model C with FTS (v1.0)"
       model: C
-      registry: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1/model_registry.json"
-      artifacts_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1/"
+      registry: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore_thick_file/output/v1/model_registry.json"
+      artifacts_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore_thick_file/output/v1"
       override:
         model: C
         approved_by: "zheng, Abhinav"
         role: "Risk Analyst, Policy & Model Risk"
         date: "2026-11-25"
         reason: "More net bads avoid"
-  doc_output_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore/output/v1.0.1_nofts"   # where MDD files are written
+  doc_output_root: "/Volumes/mis_automation/datascience_pbg/pbg_cc_ascore_thick_file/output/v1_nofts"   # where MDD files are written
   output_folder: reports/mdd                    # under doc_output_root
 
 monitoring:                         # Chapter 14 defaults
