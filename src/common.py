@@ -899,6 +899,7 @@ def monotone_vector(
     features: list,
     binning_objects: Dict[str, Any],
     feature_dict: pd.DataFrame,
+    overrides: Optional[Dict[str, int]] = None,
 ) -> List[int]:
     """LightGBM monotone_constraints aligned with *columns* (spec 7.5).
 
@@ -916,7 +917,13 @@ def monotone_vector(
             continue
         t = binning_trend(binning_objects[c])
         out.append(1 if t == "ascending" else (-1 if t == "descending" else 0))
-    return out
+    
+    overrides = overrides or {}
+    unknown = sorted(set(overrides) - set(columns))
+    assert not unknown, f"monotone_overrides not in model columns: {unknown}"
+    assert all(v in (-1, 0, 1) for v in overrides.values()), "overrides must be -1, 0 or 1"
+    return [int(overrides.get(c, m)) for c, m in zip(columns, out)]
+
 
 
 # ---------------------------------------------------------------------------
