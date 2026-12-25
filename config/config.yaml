@@ -168,6 +168,22 @@ retrain: {score_spearman_min: 0.95, decile_agreement_min: 0.90, auc_tolerance: 0
 reason_codes: {n_codes: 4}                                                       # TBC-13
 deployment: {replay_n_min: 1000, numeric_tol: 1.0e-6}
 
+income_impact:
+  applicant_table: "<all applicants, approved and declined>"
+  score_with_income: "<column>"
+  score_no_income: "<column>"
+  score_current: "<live A-Score column>"
+  decision_column: "<column>"
+  decline_reason_column: "<column>"
+  income_column: aecb_last_reported_income
+  band_edges: [5000, 10000, 20000]            # AED per month
+  high_income_from: 20000
+  approval_rates: [0.30, 0.35, 0.40]          # share of ALL thin-file applicants
+  headline_approval_rate: 0.35                # confirm with Credit Policy
+  unknown_outcome_risk_multipliers: [1.0, 1.5, 2.0]   # assumptions, confirm with Risk
+  min_bads_per_cell: 30
+  output_folder: reports/income_impact
+
 runtime:
   lgb_num_threads: 4
 
